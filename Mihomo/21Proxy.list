@@ -1,0 +1,263 @@
+# ============================================================
+# 21Proxy 规则集
+# 用途：命中后走 config.yaml 中的「21Proxy」策略组
+# 维护：直接编辑本文件；mihomo 按 interval 自动拉取
+# 注意：本规则集在 rules 中位于 ProxyGFWlist 之前，命中即生效
+# 注意：行尾注释不会被解析，注释必须独立成行
+# ============================================================
+
+# --- 交易所 ---
+# OKX / 欧易（OE）：主站、APP API、Web3 浏览器
+DOMAIN-SUFFIX,okx.com
+DOMAIN-SUFFIX,okex.com
+DOMAIN-SUFFIX,oklink.com
+DOMAIN-SUFFIX,okx.cab
+DOMAIN-KEYWORD,htx
+DOMAIN-KEYWORD,bybit
+DOMAIN-KEYWORD,pionex
+DOMAIN,binance.com
+
+# --- GMGN.AI（多链 Meme 交易终端：Solana / BNB / ETH / Base / TRON / Monad）---
+# 说明：主站与全部子域同属一家，DOMAIN-SUFFIX,gmgn.ai 一条即覆盖下面所有子域，
+#       此处列出仅为说明，不要再为子域重复写规则：
+#       - gmgn.ai / www / api  主站与接口（接口路径 /api/v1、/defi/quotation）
+#       - ws.gmgn.ai           行情与订单 WebSocket 长连接，断开后 K 线和余额不刷新
+#       - sub-tx-hash.gmgn.ai  交易哈希上报，不通会一直 pending、下单不落地
+#       - link.gmgn.ai         邀请返佣短链，走 Cloudflare
+#       - docs.gmgn.ai         帮助文档，走 CloudFront
+#       - memecoin.gmgn.ai     活动落地页，走 CloudFront
+#       下面这些第三方域名是网页实测会请求的依赖，缺任一个就会白屏、
+#       登录过不了人机验证或连不上钱包，故一并收敛到本组，保证同一会话出口 IP 一致：
+#       - beta.helius-rpc.com        Solana RPC：余额、报价、模拟交易
+#       - pulse.walletconnect.org    WalletConnect 会话状态
+#       - api.web3modal.org          WalletConnect / Web3Modal 钱包连接
+#       - challenges.cloudflare.com  Cloudflare Turnstile 人机验证（登录、领空投）
+#       - static.four.meme           Four.meme（BSC 发射台）代币图标与静态资源
+#       - js.intercomcdn.com / api-iam.intercom.io / nexus-websocket-a.intercom.io
+#                                    Intercom 在线客服组件
+DOMAIN-SUFFIX,gmgn.ai
+# ---- GMGN 的替代域（同一套前端，面向国内/移动端）----
+# gmgn.mobi：2024-12-05 经 Amazon Registrar 注册，Route 53 + Cloudflare，
+#            只开了 www 和 ws 两个子域，DNS 里连 TXT/MX 都没有，是纯入口域。
+#            注意它没被 GMGN 前端写进官方白名单（白名单只有 gmgn.ai 和 nihao.host），
+#            所以从 gmgn.mobi 打开网页时，前端会把自己判定成 test 环境，
+#            WebSocket 自动拼成 wss://ws.<当前域名>，也就是 ws.gmgn.mobi。
+# nihao.host：GMGN 前端代码里硬编码的第二个官方域，www.nihao.host 能直接打开
+#            GMGN 前端，解析到与 gmgn.ai 同一对 Cloudflare 地址；
+#            在该域下 WebSocket 走同源 /v2/ws，不需要额外规则。
+DOMAIN-SUFFIX,gmgn.mobi
+DOMAIN-SUFFIX,nihao.host
+DOMAIN-SUFFIX,helius-rpc.com
+DOMAIN-SUFFIX,walletconnect.org
+DOMAIN-SUFFIX,walletconnect.com
+DOMAIN-SUFFIX,web3modal.org
+DOMAIN-SUFFIX,four.meme
+DOMAIN-SUFFIX,intercomcdn.com
+DOMAIN-SUFFIX,intercom.io
+DOMAIN-SUFFIX,challenges.cloudflare.com
+
+# --- FOMO（fomo.family，社交型多链 Meme 交易，FOMO Labs Inc.）---
+# 说明：fomo.family 是唯一主域，全部接口和子域都归下面这一条，不要再为子域重复写规则：
+#       - fomo.family / www            主站与网页版交易（/trade、/markets）
+#       - prod-api / prod-us-api / prod-apac-api / prod-euc-api / prod-external-api
+#                                      按区域拆分的 API 入口
+#       - prod-edge / evm-data.prod-edge  行情与链上数据的自建边缘节点
+#       - app-actions / app-actions3    PostHog 埋点，他们反代到自己域上
+#       - auth / privy / feature-flags  登录、Privy 托管钱包、特性开关
+#       - banner / download / status / wrapped-2025 / newsletter / legacy-landing
+#       - preview / preprod / staging-edge / staging-orders / admin-staging  预发环境
+#       fomo.com 提供的是同一份站点（除随机 CSP nonce 外 HTML 完全相同，
+#       canonical 指向 fomo.family，同一 Cloudflare 账号），属同一家，一并收敛。
+DOMAIN-SUFFIX,fomo.family
+DOMAIN-SUFFIX,fomo.com
+
+# --- FOMO 兜底依赖（链 RPC + 特性开关）---
+# 说明：主站把链上读取走 prod-edge 自建中转，平时不会直连这些；
+#       它们写死在前端 viem 链配置与 Statsig SDK 里，只在中转故障时兜底命中，
+#       留着可以避免此时页面一直转圈。嫌多可以整段删掉，不影响主流程。
+#       - rpc.monad.xyz / rpc1.monad.xyz            Monad RPC
+#       - 56.rpc.thirdweb.com                        BSC RPC（thirdweb 中转）
+#       - mainnet.base.org                           Base RPC
+#       - eth.merkle.io                              ETH RPC
+#       - rpc.mainnet.chain.robinhood.com            Robinhood Chain RPC
+#       - statsigapi.net / statsigcdn.com / featureassets.org / prodregistryv2.org
+#                                                    Statsig 特性开关
+DOMAIN-SUFFIX,monad.xyz
+DOMAIN-SUFFIX,thirdweb.com
+DOMAIN,mainnet.base.org
+DOMAIN,eth.merkle.io
+DOMAIN,rpc.mainnet.chain.robinhood.com
+DOMAIN-SUFFIX,statsigapi.net
+DOMAIN-SUFFIX,statsigcdn.com
+DOMAIN-SUFFIX,featureassets.org
+DOMAIN-SUFFIX,prodregistryv2.org
+
+# --- 券商 / 行情 ---
+DOMAIN-KEYWORD,trading212
+DOMAIN-KEYWORD,moomoo
+DOMAIN-KEYWORD,longbridge
+DOMAIN-KEYWORD,itiger
+
+# --- 支付 ---
+DOMAIN-KEYWORD,oyunfor
+DOMAIN-KEYWORD,iyzico
+DOMAIN-KEYWORD,paymaya
+
+# --- 语音 / 通信 ---
+DOMAIN-KEYWORD,voice
+DOMAIN-KEYWORD,telephony
+DOMAIN,voice.telephony.goog
+
+# --- Microsoft Teams（微软按 IP 地区封锁大陆，必须走代理）---
+# 说明：这些域名在 Microsoft.list 里会被 DOMAIN-KEYWORD,microsoft / DOMAIN-SUFFIX,live.com
+#       一起吞掉 → 落到「微软服务」→ 直连 → 命中区域封锁，页面直接显示
+#       "Teams for personal use is no longer available in your location"。
+#       本规则集在 rules 里排第 4 位，早于 Microsoft（第 27 位），在这里接管才有效。
+#       - teams.microsoft.com    工作/学校版 Web 与客户端。后缀一条覆盖全部子域：
+#                                msgapi / trouter / asyncgw / notifications / ice / acs 等
+#       - teams.cloud.microsoft  2024 年起的统一新域名
+#       - teams.live.com         个人版；实测直连返回 /v2/service-blocked
+#       - teams.microsoft.us      美国政府 GCC 云，仅对应租户需要
+#       - lync.com               音视频信令与 TURN 中继（UDP 3478-3481）
+#       - skype.com              媒体中继，微软官方 Teams 端点清单 id 127 列为必需
+#       - teams.cdn.office.net   Web 版静态资源（statics.teams.cdn.office.net）
+#       刻意不放进来：login.microsoftonline.com / login.microsoft.com / live.com /
+#       office.net / aka.ms —— 这些是微软全家桶共用的登录和 CDN，国内直连正常，
+#       放进来会把 Outlook、Office、OneDrive 一起拽进代理。
+DOMAIN-SUFFIX,teams.microsoft.com
+DOMAIN-SUFFIX,teams.cloud.microsoft
+DOMAIN-SUFFIX,teams.live.com
+DOMAIN-SUFFIX,teams.microsoft.us
+DOMAIN-SUFFIX,teams.cdn.office.net
+DOMAIN-SUFFIX,lync.com
+DOMAIN-SUFFIX,skype.com
+
+# --- Teams 遗留域名（仅旧版 Skype for Business 才需要，不用可整段删）---
+# 说明：mstea.ms / sfbassets.com / skypeassets.com 现已无 A 记录（服务已下线），
+#       写进去匹配不到任何东西，保留只为将来复发。skypeforbusiness.com 仍可解析。
+DOMAIN-SUFFIX,skypeforbusiness.com
+DOMAIN-SUFFIX,mstea.ms
+DOMAIN-SUFFIX,sfbassets.com
+DOMAIN-SUFFIX,skypeassets.com
+
+# --- AI 服务 ---
+DOMAIN-KEYWORD,manus
+DOMAIN-KEYWORD,copilot
+DOMAIN-KEYWORD,gamma
+DOMAIN-KEYWORD,lovart
+DOMAIN-KEYWORD,grok
+DOMAIN-KEYWORD,grokipedia
+DOMAIN-SUFFIX,muse.ai
+DOMAIN-SUFFIX,meta.ai
+DOMAIN-SUFFIX,metaaivm.com
+
+# --- Today AI（today.ai，个人 AI 助理；Next.js on Vercel，Cloudflare 前置）---
+# 说明：一条 DOMAIN-SUFFIX,today.ai 覆盖全部子域，不要再为子域重复写规则：
+#       - today.ai / www          主站（Vercel 构建，dpl= 前缀标识部署）
+#       - auth.today.ai           登录鉴权 → AWS ELB us-west-2（today-cloud-prod-auth）
+#       - api.today.ai            业务接口 → AWS ELB us-west-2（today-cloud-prod-api）
+#       - assets.today.ai         静态资源 → CloudFront（dh9at9s9puip3.cloudfront.net）
+#       - admin / embed / embed-staging / news / article / foundry / releases / staging
+#       - <hash>.prod.preview、web-pr-<n>.staging.preview
+#                                 Vercel 每个 PR/每次部署生成的预览域，同样归本规则接管
+#       登录页支持 Apple / Google / Microsoft / 邮箱四种方式，全部同源走 auth.today.ai，
+#       没有第三方 OAuth 域名需要单独放行（实测 /login 页面站外只有 PostHog）。
+#       出口实测：台/港/新/日/美/欧六条线路与直连均 200，无地区封锁，故归本组而非 21US。
+DOMAIN-SUFFIX,today.ai
+# 唯一站外依赖：PostHog 分析 SDK（us-assets.i.posthog.com）。直连 2.08s、代理 0.63s。
+# 缺了不影响功能，但会让首屏等一个慢请求；posthog.com 一并收敛，避免换区后漏掉 us./eu. 实例。
+DOMAIN-SUFFIX,posthog.com
+
+# --- Logicc（LLM 使用平台）---
+# 已迁移到 21US.list：该站按出口 IP 地区放行，只认美洲/欧洲，
+# 台/港/新/日 一律 403。21Proxy 默认出口（台湾）用不了，故不放在本文件。
+# 见 Mihomo/21US.list，规则需排在 RULE-SET,21Proxy 之前。
+
+# --- Dola AI（字节跳动海外豆包）---
+# 说明：dola.com 与 ciciai.com / cici.com 同属字节跳动 AI 助手体系；
+#       ciciai.com / cici.com 也在 ProxyGFWlist 中出现，由本规则抢先接管。
+#       ibytedapm.com 在 ChinaDomain 中被判为直连，实际不可达，这里改为代理。
+#       byteoversea.com 通常已被 TikTok 规则集先命中，此处作为兜底保留。
+DOMAIN-SUFFIX,dola.com
+DOMAIN-SUFFIX,ciciai.com
+DOMAIN-SUFFIX,cici.com
+DOMAIN-SUFFIX,bytedapm.com
+DOMAIN-SUFFIX,ibytedapm.com
+DOMAIN-SUFFIX,byteoversea.com
+
+# --- 流媒体 ---
+DOMAIN-KEYWORD,emotn
+DOMAIN-KEYWORD,tubi
+DOMAIN-KEYWORD,crunchyroll
+DOMAIN-KEYWORD,max
+DOMAIN-KEYWORD,hbomax
+DOMAIN-KEYWORD,hbo
+DOMAIN-KEYWORD,hbonow
+DOMAIN-KEYWORD,hbogo
+DOMAIN-KEYWORD,discomax
+DOMAIN-KEYWORD,netshort
+DOMAIN-SUFFIX,netshort.tv
+DOMAIN-KEYWORD,reelshort
+DOMAIN-KEYWORD,shortmax
+DOMAIN-KEYWORD,dramabox
+DOMAIN-KEYWORD,topshort
+
+# --- Meta 全家桶 ---
+# 说明：muse.ai 未被其他 ruleset 命中，会落到 MATCH→漏网之鱼(DIRECT) 而超时；
+#       meta.com / facebook.com / fbcdn.net 在 ProxyGFWlist 命中，
+#       这里统一收敛到 21Proxy 组，保证同一会话出口 IP 一致。
+#       不要用 DOMAIN-KEYWORD,muse —— muse.com / muse.io / museapp.com 是无关站点。
+DOMAIN-SUFFIX,meta.com
+DOMAIN-SUFFIX,facebook.com
+DOMAIN-SUFFIX,fbcdn.net
+DOMAIN-SUFFIX,fbsbx.com
+DOMAIN-SUFFIX,messenger.com
+DOMAIN-SUFFIX,oculus.com
+DOMAIN-SUFFIX,threads.com
+DOMAIN-SUFFIX,threads.net
+DOMAIN-SUFFIX,cdninstagram.com
+DOMAIN-SUFFIX,instagram.com
+DOMAIN-SUFFIX,whatsapp.com
+DOMAIN-SUFFIX,whatsapp.net
+
+# --- 闲鱼国际版（Goofish，运营方 GOOFISH PTE. LTD.）---
+# 说明：国际版独立域名为 igoofish.com（www.igoofish.com 解析到新加坡），
+#       与国内闲鱼 goofish.com 是两个不同域名，国内仍走 GEOIP,CN 直连。
+#       App：com.igoofish.fleamarket4Android / com.igoofish.fleamarket4ios
+DOMAIN-SUFFIX,igoofish.com
+
+# --- 其他 ---
+DOMAIN,c.gle
+DOMAIN-SUFFIX,b.ai
+DOMAIN-KEYWORD,poshmark
+DOMAIN-KEYWORD,mercari
+DOMAIN-KEYWORD,swag
+DOMAIN-KEYWORD,revvitysignals
+
+# --- IP 兜底（域名未放行时按 IP 匹配） ---
+IP-CIDR,118.193.240.37/32,no-resolve
+IP-CIDR,23.237.2.76/32,no-resolve
+IP-CIDR,18.200.8.190/32,no-resolve
+IP-CIDR,52.38.7.83/32,no-resolve
+IP-CIDR,54.155.178.5/32,no-resolve
+IP-CIDR,44.234.232.238/32,no-resolve
+IP-CIDR,54.155.246.232/32,no-resolve
+IP-CIDR,52.214.181.141/32,no-resolve
+IP-CIDR,3.251.50.149/32,no-resolve
+IP-CIDR,44.240.158.19/32,no-resolve
+IP-CIDR,54.74.73.31/32,no-resolve
+IP-CIDR,44.242.13.161/32,no-resolve
+IP-CIDR,54.170.196.176/32,no-resolve
+IP-CIDR,44.237.234.25/32,no-resolve
+IP-CIDR,54.246.79.9/32,no-resolve
+IP-CIDR,44.242.60.85/32,no-resolve
+IP-CIDR,54.73.148.110/32,no-resolve
+IP-CIDR,3.230.129.93/32,no-resolve
+IP-CIDR,3.211.157.115/32,no-resolve
+IP-CIDR,54.160.93.182/32,no-resolve
+IP-CIDR,54.237.226.164/32,no-resolve
+IP-CIDR,13.224.0.0/14,no-resolve
+IP-CIDR,157.240.0.0/16,no-resolve
+IP-CIDR,57.144.0.0/14,no-resolve
+IP-CIDR,31.13.24.0/21,no-resolve
+
